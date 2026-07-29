@@ -1,0 +1,57 @@
+// Utility: Detect connectivity changes
+function detectConnectivityChanges(callback) {
+  window.addEventListener('online', () => callback(true));
+  window.addEventListener('offline', () => callback(false));
+  // Initial state
+  callback(navigator.onLine);
+}
+
+// Sync Logic
+async function syncOfflineSessions() {
+  try {
+    const offlineRecords = JSON.parse(localStorage.getItem('offlineSessions')) || [];
+    if (offlineRecords.length === 0) return notifyUser('No offline records to sync.');
+
+    const response = await fetch('/api/sessions/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessions: offlineRecords })
+    });
+
+    if (!response.ok) throw new Error(`Sync failed: ${response.statusText}`);
+
+    const result = await response.json();
+    handleSyncConflicts(result);
+    localStorage.removeItem('offlineSessions');
+    notifyUser('Offline sessions synced successfully.');
+  } catch (error) {
+    notifyUser(`Error during sync: ${error.message}`);
+  }
+}
+
+// Handle Sync Errors & Conflicts
+function handleSyncConflicts(result) {
+  if (result.conflicts && result.conflicts.length > 0) {
+    result.conflicts.forEach(conflict => {
+      // Example resolution: prefer server version
+      console.warn(`Conflict detected for session ${conflict.id}. Using server version.`);
+    });
+    notifyUser('Some conflicts were resolved automatically.');
+  }
+}
+
+// Notify User of Sync Status
+function notifyUser(message) {
+  // Simple notification (replace with toast/snackbar in UI)
+  console.log(`[SYNC STATUS]: ${message}`);
+  alert(message);
+}
+
+// Execution: Detect connectivity and auto-sync
+detectConnectivityChanges(isOnline => {
+  if (isOnline) {
+    syncOfflineSessions();
+  } else {
+    notifyUser('You are offline. Records will sync when internet is available.');
+  }
+});
